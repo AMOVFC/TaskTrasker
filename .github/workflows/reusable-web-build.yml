@@ -1,0 +1,83 @@
+name: Build web worker
+
+# Build the OpenNext worker bundle and publish it as an artifact for the
+# deploy workflows to download. Build and deploy are separate so the same
+# bundle is what reaches both dev and production.
+on:
+  workflow_call:
+    inputs:
+      app_url:
+        description: Public origin the build is compiled for.
+        required: true
+        type: string
+    secrets:
+      NEXT_PUBLIC_SUPABASE_URL:
+        required: true
+      NEXT_PUBLIC_SUPABASE_ANON_KEY:
+        required: true
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+        required: true
+      NEXT_PUBLIC_GA_MEASUREMENT_ID:
+        required: false
+
+jobs:
+  build:
+    name: Build OpenNext worker bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # Full history: the build version is derived from the commit count.
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --registry=https://registry.npmjs.org/
+
+      - name: Derive build version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # major.minor come from package.json and are bumped by hand for a
+          # real release; the patch number is the commit count, so the build
+          # version advances without any bot committing to the repository.
+          BASE="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")"
+          PATCH="$(git rev-list --count HEAD)"
+          echo "NEXT_PUBLIC_APP_VERSION=v${BASE}.${PATCH}" >> "$GITHUB_ENV"
+          echo "Build version: v${BASE}.${PATCH}"
+
+      - name: Build application (OpenNext)
+        run: npx --yes --package @opennextjs/cloudflare opennextjs-cloudflare build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
+          APP_URL: ${{ inputs.app_url }}
+          NEXT_PUBLIC_APP_URL: ${{ inputs.app_url }}
+
+      - name: Verify OpenNext output exists
+        run: |
+          test -d .open-next
+          test -f .open-next/worker.js
+          ls -la .open-next
+
+      - name: Upload OpenNext build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opennext-build
+          path: apps/web/.open-next
+          if-no-files-found: error
+          include-hidden-files: true

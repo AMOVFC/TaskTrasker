@@ -1,0 +1,54 @@
+name: Deploy web worker
+
+# Deploy a previously built OpenNext bundle to a named Cloudflare Worker.
+# The environment is entirely an input, so dev and production differ by one
+# argument rather than by a duplicated job.
+on:
+  workflow_call:
+    inputs:
+      worker_name:
+        description: Cloudflare Worker to deploy to.
+        required: true
+        type: string
+      environment_label:
+        description: Human-readable name for the job, e.g. "dev" or "production".
+        required: true
+        type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      CLOUDFLARE_ACCOUNT_ID:
+        required: true
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.worker_name }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download OpenNext build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: opennext-build
+          path: apps/web/.open-next
+
+      - name: Verify OpenNext output exists
+        working-directory: apps/web
+        run: |
+          test -d .open-next
+          test -f .open-next/worker.js
+          ls -la .open-next
+
+      - name: Deploy ${{ inputs.environment_label }} Worker (OpenNext)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          wranglerVersion: '3.101.0'
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/web
+          command: deploy --name ${{ inputs.worker_name }}
