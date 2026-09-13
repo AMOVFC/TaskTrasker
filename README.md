@@ -1,6 +1,8 @@
 # TaskTrasker - Tree-Based Task Management (v0)
 
-**Current app version:** sourced from `apps/web/package.json`
+**Current app version:** `major.minor` from `apps/web/package.json`; the patch
+number is derived from the commit count at build time (see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#versioning)).
 
 This is the early version showcasing the core concept. 
 
@@ -21,30 +23,46 @@ Website: https://tasktasker.com
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js 18+ 
+- Node.js 22+ (CI builds and tests on 22)
 - npm
-- PostgreSQL (for later phases)
+- A Supabase project (Postgres + auth)
 
 ### Installation
 
-```bash
-# Install dependencies for all packages
-npm install
+Each app under `apps/` has its own dependencies and its own lockfile; there
+is no root install.
 
-# Generate Prisma client (when DB is configured)
-npm run db:generate
+```bash
+cd apps/web
+npm ci
 ```
+
+The Chrome extension has no runtime dependencies — load `apps/chrome-extension`
+unpacked in `chrome://extensions`.
 
 ### Development
 
 ```bash
-# Start the dev server (Next.js on http://localhost:3000)
-npm run dev
+cd apps/web
+npm run dev            # Next.js on http://localhost:3000
+npm run local          # same, but forces local no-Supabase mode
 ```
+
+Copy `apps/web/.env.example` to `apps/web/.env.local` and fill in your
+Supabase values first. Without them, `npm run local` still serves the plan
+page against in-memory sample tasks.
 
 Visit:
 - **Home (Coming Soon)**: http://localhost:3000
 - **Demo (Proof of Concept)**: http://localhost:3000/demo
+- **Plan workspace**: http://localhost:3000/plan
+
+### Checks
+
+```bash
+cd apps/web && npm run lint && npx tsc --noEmit && npm test
+cd apps/chrome-extension && npm test
+```
 
 ### Android App & Play Store Deployment
 
@@ -127,17 +145,24 @@ This ensures every production deploy is traceable to a GitHub Actions run and co
 ```
 tasktrasker/
 ├── apps/
-│   └── web/              # Next.js application
-│       ├── app/          # App Router pages
-│       │   ├── page.tsx  # Coming soon landing
-│       │   └── demo/     # Interactive tree demo
-│       └── components/   # React components
-│   └── mobile/           # Expo Android shell app with iOS metadata provisioned for later
-├── packages/
-│   └── db/               # Prisma ORM & schema
-│       └── prisma/       # Database schema
-└── package.json          # Root workspace config
+│   ├── web/                  # Next.js app (App Router) on Cloudflare Workers
+│   │   ├── app/              # Routes, server components, API handlers
+│   │   ├── components/plan/  # Workspace shell, shared UI, views/
+│   │   ├── hooks/            # Task store, realtime sync, preferences
+│   │   ├── lib/tasks/        # Pure task domain: dates, ordering, grouping
+│   │   ├── lib/api/          # Validation, Supabase access, HTTP plumbing
+│   │   └── test/             # Node test runner suites
+│   ├── chrome-extension/     # MV3 popup extension (no bundler)
+│   └── mobile/               # Expo shell; Android via Gradle, iOS provisioned
+├── supabase/migrations/      # Ordered SQL, applied by CI
+├── .github/workflows/        # Orchestrator + reusable-* stage workflows
+└── docs/                     # Architecture and setup notes
 ```
+
+See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for what each module
+owns and which way dependencies are allowed to point, and
+**[CONTRIBUTING.md](CONTRIBUTING.md)** for how to slice work across
+branches without merge conflicts.
 
 ## 🎯 v0 Features
 
