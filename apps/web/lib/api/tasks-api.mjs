@@ -1,7 +1,9 @@
-export const TASK_SELECT_FIELDS =
-  'id,user_id,parent_id,blocking_task_id,title,status,force_completed,due_at,sort_order,group_name,created_at,updated_at'
+import { TASK_SELECT_FIELDS, TASK_STATUS_VALUES } from '../tasks/constants.mjs'
 
-export const TASK_STATUS_VALUES = Object.freeze(['todo', 'in_progress', 'blocked', 'delayed', 'done'])
+// Re-exported so existing importers of this module keep working; the
+// definitions themselves live in lib/tasks/constants.mjs, which every
+// surface shares.
+export { TASK_SELECT_FIELDS, TASK_STATUS_VALUES }
 
 function buildError(code, message, details) {
   const payload = { code, message }

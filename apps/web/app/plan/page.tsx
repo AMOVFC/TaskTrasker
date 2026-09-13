@@ -2,7 +2,9 @@ import Link from 'next/link'
 
 import BrandLogo from '../../components/brand-logo'
 import GoogleLogo from '../../components/google-logo'
-import PlanWorkspace from '../../components/plan-workspace'
+import PlanWorkspace from '../../components/plan/plan-workspace'
+import { TASK_SELECT_FIELDS } from '../../lib/tasks/constants.mjs'
+import { LOCAL_MODE_TASKS } from '../../lib/tasks/fixtures'
 import { getSupabaseEnvOrNull, isLocalNoSupabaseModeEnabled } from '../../lib/supabase/env'
 import { createClient } from '../../lib/supabase/server'
 import { signInWithGoogle, signOut } from './actions'
@@ -20,40 +22,11 @@ export default async function PlanPage() {
     ? (
         await supabase
           .from('tasks')
-          .select('id,user_id,parent_id,blocking_task_id,title,status,force_completed,due_at,sort_order,created_at,updated_at')
+          .select(TASK_SELECT_FIELDS)
           .order('sort_order', { ascending: true })
           .order('created_at', { ascending: true })
       ).data ?? []
     : []
-
-  const localTasks = [
-    {
-      id: 'local-root-1',
-      user_id: 'local-user',
-      parent_id: null,
-      blocking_task_id: null,
-      title: 'Local mode onboarding',
-      status: 'in_progress' as const,
-      force_completed: false,
-      due_at: null,
-      sort_order: 0,
-      created_at: '2026-01-01T00:00:00.000Z',
-      updated_at: '2026-01-01T00:00:00.000Z',
-    },
-    {
-      id: 'local-child-1',
-      user_id: 'local-user',
-      parent_id: 'local-root-1',
-      blocking_task_id: null,
-      title: 'Try drag + drop and blockers',
-      status: 'todo' as const,
-      force_completed: false,
-      due_at: null,
-      sort_order: 0,
-      created_at: '2026-01-01T00:01:00.000Z',
-      updated_at: '2026-01-01T00:01:00.000Z',
-    },
-  ]
 
   return (
     <main className="min-h-screen bg-slate-950 text-white">
@@ -110,7 +83,7 @@ export default async function PlanPage() {
                 Supabase environment variables were not found, so this page is running in local-only mode for quick beta UI testing.
               </p>
             </div>
-            <PlanWorkspace userId="local-user" initialTasks={localTasks} mode="demo" />
+            <PlanWorkspace userId="local-user" initialTasks={LOCAL_MODE_TASKS} mode="demo" />
           </section>
         ) : (
           <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
