@@ -17,6 +17,14 @@
     'done',
   ])
 
+  var STATUS_LABELS = Object.freeze({
+    todo: 'To Do',
+    in_progress: 'In Progress',
+    blocked: 'Blocked',
+    delayed: 'Delayed',
+    done: 'Done',
+  })
+
   /**
    * Build a tree structure from a flat task list.
    * Tasks whose parent_id doesn't match any sibling are placed at root level.
@@ -80,6 +88,7 @@
   // --- Public API ---
 
   exports.TASK_STATUS_VALUES = TASK_STATUS_VALUES
+  exports.STATUS_LABELS = STATUS_LABELS
   exports.buildTaskTree = buildTaskTree
   exports.countIncompleteTasks = countIncompleteTasks
   exports.nextStatus = nextStatus

@@ -127,10 +127,18 @@
   </div>
 
   <!-- Scripts loaded in order: Supabase lib → shared utils → auth client → tasks API → popup UI -->
+  <!-- Loaded in dependency order: vendor, pure logic, data access, views,
+       then the controller that wires them together. -->
   <script src="vendor/supabase.min.js"></script>
   <script src="lib.js"></script>
+  <script src="groups.js"></script>
   <script src="supabase-client.js"></script>
   <script src="tasks-api.js"></script>
+  <script src="icons.js"></script>
+  <script src="popup-dom.js"></script>
+  <script src="popup-group-filter.js"></script>
+  <script src="popup-task-list.js"></script>
+  <script src="popup-edit-modal.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
