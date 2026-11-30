@@ -70,7 +70,7 @@ export default async function PlanPage() {
                 Privacy
               </Link>
               <form action={signOut}>
-                <button className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100">
+                <button data-analytics-event="sign_out" data-analytics-location="plan_nav" className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100">
                   Sign out
                 </button>
               </form>
@@ -78,7 +78,11 @@ export default async function PlanPage() {
           ) : (
             <form action={signInWithGoogle}>
               <input type="hidden" name="next" value="/plan" />
-              <button className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 inline-flex items-center gap-2">
+              <button
+                data-analytics-event="login_start"
+                data-analytics-method="google"
+                data-analytics-location="plan_nav"
+                className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 inline-flex items-center gap-2">
                 <GoogleLogo className="h-4 w-4" />
                 Continue with Google
               </button>
@@ -135,7 +139,13 @@ export default async function PlanPage() {
           <Link href="/" className="text-sm text-cyan-300 hover:text-cyan-200">
             ← Back to home
           </Link>
-          <Link href="/demo" className="text-sm text-slate-300 hover:text-white">
+          <Link
+            href="/demo"
+            data-analytics-event="cta_click"
+            data-analytics-cta="view_demo"
+            data-analytics-location="plan_footer"
+            className="text-sm text-slate-300 hover:text-white"
+          >
             Open public demo mode
           </Link>
           <Link href="/privacy" className="text-sm text-slate-300 hover:text-white">

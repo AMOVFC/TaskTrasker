@@ -15,16 +15,12 @@ export function MonitoringScripts() {
     <>
       {gaMeasurementId ? (
         <>
+          {/* The dataLayer queue, 'js' and 'config' commands are set up by GoogleAnalyticsPageTracker
+              (lib/analytics.ts) so that events queued before this library loads are kept in order. */}
           <Script
             src={`https://www.googletagmanager.com/gtag/js?id=${gaMeasurementId}`}
             strategy="afterInteractive"
           />
-          <Script id="google-analytics" strategy="afterInteractive">
-            {`window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('config', '${gaMeasurementId}', { send_page_view: false });`}
-          </Script>
           <Suspense fallback={null}>
             <GoogleAnalyticsPageTracker measurementId={gaMeasurementId} />
           </Suspense>

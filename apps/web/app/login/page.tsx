@@ -103,7 +103,11 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
         <form action={signInWithGoogle} className="mt-6">
           <input type="hidden" name="next" value={next} />
-          <button className="w-full rounded-lg bg-white px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-100 inline-flex items-center justify-center gap-2">
+          <button
+            data-analytics-event="login_start"
+            data-analytics-method="google"
+            data-analytics-location="login_page"
+            className="w-full rounded-lg bg-white px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-100 inline-flex items-center justify-center gap-2">
             <GoogleLogo className="h-4 w-4" />
             Continue with Google
           </button>
