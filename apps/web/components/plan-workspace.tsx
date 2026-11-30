@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 
 import { createClient } from '../lib/supabase/client'
 
@@ -526,6 +526,10 @@ export default function PlanWorkspace({
     return result.task
   }
 
+  // Last server-confirmed due_at for tasks whose due_at was changed locally by description typing
+  // but not yet saved (saved on blur).
+  const unsavedDescriptionDueAt = useRef<Record<string, string | null>>({})
+
   const updateTaskTitle = async (taskId: string, newTitle: string) => {
     const task = taskById[taskId]
     const title = newTitle.trim()
@@ -557,11 +561,21 @@ export default function PlanWorkspace({
     }
   }
 
-  const updateTaskDueAt = async (taskId: string, dueAt: string | null) => {
+  const updateTaskDueAt = async (
+    taskId: string,
+    dueAt: string | null,
+    options?: { persistedDueAt: string | null }
+  ) => {
     const task = taskById[taskId]
-    if (!task || task.due_at === dueAt) return
+    // Any save attempt supersedes the unsaved description baseline.
+    delete unsavedDescriptionDueAt.current[taskId]
+    if (!task) return
+    // When the local due_at was already changed optimistically (e.g. while typing a description),
+    // compare against the last persisted value instead, otherwise the PATCH would be skipped.
+    const baselineDueAt = options ? options.persistedDueAt : task.due_at
+    if (baselineDueAt === dueAt) return
 
-    const previousTask = task
+    const previousTask = { ...task, due_at: baselineDueAt }
     const optimistic = { ...task, due_at: dueAt, updated_at: new Date().toISOString() }
     setTasks((prev) => orderTasks(prev.map((item) => (item.id === task.id ? optimistic : item))))
     setPending((prev) => ({ ...prev, [task.id]: true }))
@@ -1390,6 +1404,9 @@ export default function PlanWorkspace({
                       if (!currentTask) return
                       const parsedDueDate = parseDueDateFromDescription(currentTask.title + ' ' + value)
                       if (currentTask.due_at === parsedDueDate) return
+                      if (!(task.id in unsavedDescriptionDueAt.current)) {
+                        unsavedDescriptionDueAt.current[task.id] = currentTask.due_at
+                      }
                       setTasks((prev) =>
                         orderTasks(
                           prev.map((item) =>
@@ -1403,7 +1420,9 @@ export default function PlanWorkspace({
                       const currentTask = taskById[task.id]
                       const combined = (currentTask?.title ?? '') + ' ' + (descriptions[task.id] ?? '')
                       const parsedDueDate = parseDueDateFromDescription(combined)
-                      void updateTaskDueAt(task.id, parsedDueDate)
+                      const hasUnsaved = task.id in unsavedDescriptionDueAt.current
+                      const persistedDueAt = unsavedDescriptionDueAt.current[task.id] ?? null
+                      void updateTaskDueAt(task.id, parsedDueDate, hasUnsaved ? { persistedDueAt } : undefined)
                     }}
                     rows={2}
                     placeholder="Add details and include a due date to auto-assign."
