@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 
+import { PRIVACY_STORAGE_KEY, setAnalyticsEnabled } from '../lib/analytics'
+
 type PrivacySettings = {
   analyticsEnabled: boolean
   productUpdatesEnabled: boolean
@@ -9,10 +11,10 @@ type PrivacySettings = {
   securityAlertsEnabled: boolean
 }
 
-const STORAGE_KEY = 'tasktrasker-privacy-settings'
+const STORAGE_KEY = PRIVACY_STORAGE_KEY
 
 const defaultSettings: PrivacySettings = {
-  analyticsEnabled: false,
+  analyticsEnabled: true,
   productUpdatesEnabled: true,
   profileDiscoverable: false,
   securityAlertsEnabled: true,
@@ -28,7 +30,7 @@ const settingDefinitions: Array<{
     key: 'analyticsEnabled',
     title: 'Product analytics',
     description: 'Allow TaskTrasker to collect anonymized usage analytics that help improve planning flows and reliability.',
-    hint: 'Recommended off by default until you explicitly opt in.',
+    hint: 'On by default. Turn this off to stop Google Analytics and Microsoft Clarity in this browser.',
   },
   {
     key: 'productUpdatesEnabled',
@@ -79,6 +81,7 @@ export default function PrivacySettingsPanel() {
     }
 
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+    setAnalyticsEnabled(settings.analyticsEnabled)
     setSaveState('saved')
     const timeoutId = window.setTimeout(() => setSaveState('idle'), 1800)
 

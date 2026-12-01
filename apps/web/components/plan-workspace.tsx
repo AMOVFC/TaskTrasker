@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
 
 import { createClient } from '../lib/supabase/client'
+import { setAnalyticsUserProperties, trackEvent, type AnalyticsParams } from '../lib/analytics'
 
 export type TaskRecord = {
   id: string
@@ -236,6 +237,36 @@ export default function PlanWorkspace({
   const [groupByKeyword, setGroupByKeyword] = useState(false)
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null)
   const [editingTitleValue, setEditingTitleValue] = useState('')
+
+  // Analytics: never send task titles/descriptions, only structural metadata.
+  const workspaceMode = mode === 'demo' ? 'demo' : 'live'
+  const track = useCallback(
+    (name: string, params: AnalyticsParams = {}) => trackEvent(name, { workspace_mode: workspaceMode, ...params }),
+    [workspaceMode]
+  )
+
+  useEffect(() => {
+    const total = initialTasks.length
+    const done = initialTasks.filter((task) => task.status === 'done').length
+    const nested = initialTasks.filter((task) => task.parent_id).length
+    const withDueDate = initialTasks.filter((task) => task.due_at).length
+    const withBlocker = initialTasks.filter((task) => task.blocking_task_id).length
+    const bucket = total === 0 ? '0' : total <= 5 ? '1-5' : total <= 20 ? '6-20' : total <= 100 ? '21-100' : '100+'
+
+    track('workspace_loaded', {
+      task_count: total,
+      done_count: done,
+      subtask_count: nested,
+      due_date_count: withDueDate,
+      blocker_count: withBlocker,
+      task_count_bucket: bucket,
+    })
+    if (workspaceMode === 'live') {
+      setAnalyticsUserProperties({ task_count_bucket: bucket, uses_subtasks: nested > 0, uses_blockers: withBlocker > 0 })
+    }
+    // Only once per mount: this describes the workspace the user landed on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (mode !== 'supabase') return
@@ -518,6 +549,7 @@ export default function PlanWorkspace({
     })
 
     if (!response.ok) {
+      track('task_action_failed', { action: `update_${Object.keys(payload).join('_')}`, status_code: response.status })
       setError(fallbackMessage)
       return null
     }
@@ -532,6 +564,7 @@ export default function PlanWorkspace({
     if (!task || !title || task.title === title) return
 
     const previousTask = task
+    track('task_title_edit', { is_subtask: Boolean(task.parent_id) })
     const parsedDueDate = parseDueDateFromDescription(title) ?? parseDueDateFromDescription(descriptions[task.id] ?? '')
     const optimistic = { ...task, title, due_at: dueDateLocked[task.id] !== false ? (parsedDueDate ?? task.due_at) : task.due_at, updated_at: new Date().toISOString() }
     setTasks((prev) => orderTasks(prev.map((item) => (item.id === task.id ? optimistic : item))))
@@ -561,6 +594,7 @@ export default function PlanWorkspace({
     const task = taskById[taskId]
     if (!task || task.due_at === dueAt) return
 
+    track('task_due_date_set', { has_due_date: Boolean(dueAt), had_due_date: Boolean(task.due_at) })
     const previousTask = task
     const optimistic = { ...task, due_at: dueAt, updated_at: new Date().toISOString() }
     setTasks((prev) => orderTasks(prev.map((item) => (item.id === task.id ? optimistic : item))))
@@ -590,6 +624,14 @@ export default function PlanWorkspace({
       setError('Enter a task title to create a row.')
       return
     }
+
+    track('task_create', {
+      task_level: 'root',
+      depth: 0,
+      has_due_date: Boolean(parseDueDateFromDescription(title)),
+      task_count_before: tasks.length,
+      is_first_task: tasks.length === 0,
+    })
 
     const tempId = `temp-${crypto.randomUUID()}`
     const rootSortOrder = (childrenByParent.root ?? []).length
@@ -627,6 +669,7 @@ export default function PlanWorkspace({
     if (!response.ok) {
       setTasks((prev) => prev.filter((task) => task.id !== tempId))
       setPending((prev) => ({ ...prev, [tempId]: false }))
+      track('task_action_failed', { action: 'create', status_code: response.status })
       setError(showDevDetails ? 'Could not create task in Supabase.' : 'Could not create task right now.')
       return
     }
@@ -654,6 +697,16 @@ export default function PlanWorkspace({
       setError('Enter a subtask title before adding.')
       return
     }
+
+    let depth = 1
+    for (let cursor = parentTask.parent_id; cursor && depth < 50; cursor = taskById[cursor]?.parent_id ?? null) depth += 1
+    track('task_create', {
+      task_level: 'subtask',
+      depth,
+      has_due_date: Boolean(parseDueDateFromDescription(title)),
+      task_count_before: tasks.length,
+      is_first_subtask: !tasks.some((task) => task.parent_id),
+    })
 
     const childSortOrder = (childrenByParent[parentTask.id] ?? []).length
     const tempId = `temp-${crypto.randomUUID()}`
@@ -691,6 +744,7 @@ export default function PlanWorkspace({
     if (!response.ok) {
       setTasks((prev) => prev.filter((task) => task.id !== tempId))
       setPending((prev) => ({ ...prev, [tempId]: false }))
+      track('task_action_failed', { action: 'create_subtask', status_code: response.status })
       setError(showDevDetails ? 'Could not create subtask in Supabase.' : 'Could not create subtask right now.')
       return
     }
@@ -712,6 +766,9 @@ export default function PlanWorkspace({
 
   const updateTaskStatus = async (task: TaskRecord, status: TaskRecord['status']) => {
     setError('')
+    if (task.status !== status) {
+      track('task_status_change', { from_status: task.status, to_status: status, is_subtask: Boolean(task.parent_id) })
+    }
     const optimistic = { ...task, status, force_completed: false, updated_at: new Date().toISOString() }
 
     setTasks((prev) => orderTasks(prev.map((item) => (item.id === task.id ? optimistic : item))))
@@ -738,10 +795,21 @@ export default function PlanWorkspace({
     if (!force) {
       const completeCheck = canMarkComplete(task)
       if (!completeCheck.ok) {
+        track('task_complete_blocked', { is_subtask: Boolean(task.parent_id), blocked_by_dependency: Boolean(task.blocking_task_id) })
         setError(completeCheck.message ?? 'This task is currently blocked.')
         return
       }
     }
+
+    const ageHours = Math.max(0, Math.round((Date.now() - new Date(task.created_at).getTime()) / 36e5))
+    track('task_complete', {
+      forced: force,
+      from_status: task.status,
+      is_subtask: Boolean(task.parent_id),
+      has_due_date: Boolean(task.due_at),
+      overdue: Boolean(task.due_at && new Date(task.due_at).getTime() < Date.now()),
+      task_age_hours: Number.isFinite(ageHours) ? ageHours : undefined,
+    })
 
     const optimistic = {
       ...task,
@@ -816,6 +884,12 @@ export default function PlanWorkspace({
       return
     }
 
+    track('task_move', {
+      reparented: sourceTask.parent_id !== targetParentId,
+      to_root: targetParentId === null,
+      tasks_affected: updates.size,
+    })
+
     const pendingFlags = Array.from(updates.keys()).reduce<Record<string, boolean>>((acc, id) => {
       acc[id] = true
       return acc
@@ -861,6 +935,7 @@ export default function PlanWorkspace({
     const failed = results.some((result) => !result.ok)
     if (failed) {
       setTasks(previousTasks)
+      track('task_action_failed', { action: 'move' })
       setError('Could not move task.')
     } else {
       const updatedTasks = results
@@ -918,6 +993,7 @@ export default function PlanWorkspace({
       return
     }
 
+    track('task_blocker_set', { action: blockingTaskId ? (task.blocking_task_id ? 'changed' : 'added') : 'removed' })
     const optimistic = { ...task, blocking_task_id: blockingTaskId, updated_at: new Date().toISOString() }
 
     setTasks((prev) => orderTasks(prev.map((item) => (item.id === task.id ? optimistic : item))))
@@ -939,9 +1015,10 @@ export default function PlanWorkspace({
     setPending((prev) => ({ ...prev, [task.id]: false }))
   }
 
-  const deleteTask = useCallback(async (task: TaskRecord) => {
+  const deleteTask = useCallback(async (task: TaskRecord, source: 'manual' | 'auto_retention' = 'manual') => {
     setError('')
     const previous = tasks
+    track('task_delete', { source, status: task.status, is_subtask: Boolean(task.parent_id) })
 
     setTasks((prev) => prev.filter((item) => item.id !== task.id))
     setPending((prev) => ({ ...prev, [task.id]: true }))
@@ -956,12 +1033,13 @@ export default function PlanWorkspace({
     if (!response.ok) {
       setTasks(previous)
       setPending((prev) => ({ ...prev, [task.id]: false }))
+      track('task_action_failed', { action: 'delete', status_code: response.status })
       setError('Could not delete task.')
       return
     }
 
     setPending((prev) => ({ ...prev, [task.id]: false }))
-  }, [mode, tasks])
+  }, [mode, tasks, track])
 
   useEffect(() => {
     const now = Date.now()
@@ -978,7 +1056,7 @@ export default function PlanWorkspace({
     if (!completedToDelete.length) return
 
     completedToDelete.forEach((task) => {
-      void deleteTask(task)
+      void deleteTask(task, 'auto_retention')
     })
   }, [completedRetentionDays, deleteTask, pending, tasks])
 
@@ -1536,7 +1614,10 @@ export default function PlanWorkspace({
                 <button
                   key={view.id}
                   type="button"
-                  onClick={() => setActiveView(view.id)}
+                  onClick={() => {
+                    if (view.id !== activeView) track('workspace_view_change', { from_view: activeView, to_view: view.id })
+                    setActiveView(view.id)
+                  }}
                   title={view.description}
                   className={`block w-full rounded px-2 py-1 text-left text-xs transition-colors ${
                     view.id === activeView
@@ -1551,7 +1632,10 @@ export default function PlanWorkspace({
           </details>
           <button
             type="button"
-            onClick={() => setIsWideScreen((prev) => !prev)}
+            onClick={() => {
+              track('workspace_setting_change', { setting: 'wide_screen', value: String(!isWideScreen) })
+              setIsWideScreen((prev) => !prev)
+            }}
             title={isWideScreen ? 'Exit wide screen' : 'Enter wide screen'}
             aria-label={isWideScreen ? 'Exit wide screen' : 'Enter wide screen'}
             className="border-l border-slate-700 px-2 py-1 text-xs text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
@@ -1566,7 +1650,10 @@ export default function PlanWorkspace({
               type="button"
               role="switch"
               aria-checked={hideCompleted}
-              onClick={() => setHideCompleted((prev) => !prev)}
+              onClick={() => {
+                track('workspace_setting_change', { setting: 'hide_completed', value: String(!hideCompleted) })
+                setHideCompleted((prev) => !prev)
+              }}
               className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
                 hideCompleted ? 'bg-cyan-500/40' : 'bg-slate-600'
               }`}
@@ -1582,7 +1669,10 @@ export default function PlanWorkspace({
             <span>Delete after</span>
             <select
               value={completedRetentionDays}
-              onChange={(event) => setCompletedRetentionDays(Number(event.target.value) as 7 | 30 | 90)}
+              onChange={(event) => {
+                track('workspace_setting_change', { setting: 'completed_retention_days', value: event.target.value })
+                setCompletedRetentionDays(Number(event.target.value) as 7 | 30 | 90)
+              }}
               className="h-5 rounded border border-slate-700 bg-slate-950 px-1.5 text-xs text-slate-100"
               aria-label="Auto-delete completed tasks after"
             >
@@ -1597,7 +1687,10 @@ export default function PlanWorkspace({
               type="button"
               role="switch"
               aria-checked={groupByKeyword}
-              onClick={() => setGroupByKeyword((prev) => !prev)}
+              onClick={() => {
+                track('workspace_setting_change', { setting: 'group_by_keyword', value: String(!groupByKeyword) })
+                setGroupByKeyword((prev) => !prev)
+              }}
               className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
                 groupByKeyword ? 'bg-cyan-500/40' : 'bg-slate-600'
               }`}

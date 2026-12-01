@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Mail, Check, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 
@@ -9,6 +9,7 @@ import GoogleLogo from '../components/google-logo'
 import { appVersion } from '../lib/app-version'
 import { getSupabaseEnvOrNull } from '../lib/supabase/env'
 import { createClient as createSupabaseClient } from '../lib/supabase/client'
+import { trackEvent } from '../lib/analytics'
 
 export default function Home() {
   const [email, setEmail] = useState('')
@@ -17,6 +18,7 @@ export default function Home() {
   const [error, setError] = useState('')
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [accountDeleted, setAccountDeleted] = useState(false)
+  const formStartedRef = useRef(false)
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -64,16 +66,19 @@ export default function Home() {
       const payload = await response.json()
 
       if (!response.ok) {
+        trackEvent('launch_notify_failed', { status_code: response.status })
         setError(payload?.error ?? 'Something went wrong. Please try again.')
         return
       }
 
+      trackEvent('generate_lead', { lead_source: 'launch_notify', form_location: 'home_hero' })
       setSubmitted(true)
       setEmail('')
 
       // Reset after 3 seconds
       setTimeout(() => setSubmitted(false), 3000)
     } catch {
+      trackEvent('launch_notify_failed', { status_code: 0 })
       setError('Unable to connect right now. Please try again in a moment.')
     } finally {
       setLoading(false)
@@ -89,12 +94,18 @@ export default function Home() {
           <div className="flex items-center gap-2">
             <Link
               href="/demo"
+              data-analytics-event="cta_click"
+              data-analytics-cta="view_demo"
+              data-analytics-location="home_nav"
               className="px-4 py-2 text-sm font-medium text-slate-200 hover:text-white transition-colors"
             >
               View Demo
             </Link>
             <Link
               href={isAuthenticated ? '/plan' : '/login?next=/plan'}
+              data-analytics-event="cta_click"
+              data-analytics-cta={isAuthenticated ? 'open_my_list' : 'sign_in'}
+              data-analytics-location="home_nav"
               className="px-4 py-2 text-sm font-semibold rounded-lg bg-white text-slate-900 hover:bg-slate-100 transition-colors inline-flex items-center gap-2"
             >
               {isAuthenticated ? (
@@ -151,6 +162,8 @@ export default function Home() {
               </p>
               <a
                 href="https://chromewebstore.google.com/detail/tasktrasker/iedeiickhpfehlpfbenfccfjmakhnjmg"
+                data-analytics-event="chrome_extension_click"
+                data-analytics-location="home_banner"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 mt-2 text-sm text-cyan-400 hover:text-cyan-300 transition-colors font-medium"
@@ -173,7 +186,15 @@ export default function Home() {
               Get notified when tasktrasker v1 launches
             </p>
 
-            <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
+            <form
+              onSubmit={handleSubmit}
+              onFocus={() => {
+                if (!formStartedRef.current) {
+                  formStartedRef.current = true
+                  trackEvent('launch_notify_start', { form_location: 'home_hero' })
+                }
+              }}
+              className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
               <div className="flex-1 relative">
                 <input
                   type="email"
@@ -228,6 +249,9 @@ export default function Home() {
           <div className="pt-4">
             <Link
               href="/demo"
+              data-analytics-event="cta_click"
+              data-analytics-cta="view_demo"
+              data-analytics-location="home_body"
               className="inline-flex items-center gap-2 text-slate-300 hover:text-white transition-colors group"
             >
               View interactive demo →

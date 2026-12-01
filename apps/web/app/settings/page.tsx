@@ -79,7 +79,10 @@ export default async function SettingsPage() {
 
                 <form action={deleteAllAccountData} className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="text-sm text-rose-100/80">This action cannot be undone.</div>
-                  <button className="inline-flex items-center justify-center rounded-xl bg-rose-500 px-5 py-3 text-sm font-semibold text-white hover:bg-rose-400">
+                  <button
+                    data-analytics-event="account_delete_click"
+                    data-analytics-location="settings_danger_zone"
+                    className="inline-flex items-center justify-center rounded-xl bg-rose-500 px-5 py-3 text-sm font-semibold text-white hover:bg-rose-400">
                     Delete all account data
                   </button>
                 </form>

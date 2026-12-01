@@ -20,12 +20,19 @@ export async function GET(request: Request) {
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.auth.exchangeCodeForSession(code)
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code)
 
   if (error) {
     console.error('[auth/callback] Failed to exchange OAuth code for session:', error.message)
     return redirectWithAuthError(origin, next, 'oauth_exchange_failed')
   }
 
-  return NextResponse.redirect(new URL(next, origin))
+  // Hand the auth outcome to the client so GA4 can record login / sign_up.
+  // A user created within the last few minutes is treated as a new sign-up.
+  const createdAt = data.user?.created_at ? new Date(data.user.created_at).getTime() : Number.NaN
+  const isNewUser = Number.isFinite(createdAt) && Date.now() - createdAt < 5 * 60 * 1000
+  const redirectUrl = new URL(next, origin)
+  redirectUrl.searchParams.set('auth', isNewUser ? 'signup' : 'login')
+
+  return NextResponse.redirect(redirectUrl)
 }
