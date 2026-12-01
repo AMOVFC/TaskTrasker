@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import Script from 'next/script'
 import { GoogleAnalyticsPageTracker } from './google-analytics-page-tracker'
+import { PRIVACY_STORAGE_KEY } from '../lib/analytics'
 
 function getOptionalEnv(value: string | undefined) {
   const trimmedValue = value?.trim()
@@ -29,7 +30,9 @@ export function MonitoringScripts() {
 
       {clarityProjectId ? (
         <Script id="microsoft-clarity" strategy="afterInteractive">
-          {`(function(c,l,a,r,i,t,y){
+          {`var analyticsOptedOut = false;
+try { analyticsOptedOut = JSON.parse(localStorage.getItem(${JSON.stringify(PRIVACY_STORAGE_KEY)}) || '{}').analyticsEnabled === false } catch (e) {}
+if (!analyticsOptedOut) (function(c,l,a,r,i,t,y){
 c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
 t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
 y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);

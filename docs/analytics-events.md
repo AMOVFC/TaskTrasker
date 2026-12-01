@@ -12,6 +12,9 @@ Task titles, descriptions and emails are **never** sent.
   `data-analytics-*` attributes become params (`data-analytics-cta` → `cta`). This also works in server components.
 - `/auth/callback` adds `?auth=login|signup` to its redirect. The client turns that into `login` / `sign_up`
   and then removes the param.
+- Opt-out: analytics are on by default. The "Product analytics" toggle in Settings (saved in localStorage under
+  `tasktrasker-privacy-settings`) turns them off. `trackEvent` then sends nothing, `ga-disable-<ID>` blocks
+  gtag.js hits, and Microsoft Clarity is not loaded. The choice applies right away, without a reload.
 
 ## Events
 

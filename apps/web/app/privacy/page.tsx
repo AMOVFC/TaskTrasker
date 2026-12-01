@@ -15,7 +15,8 @@ const sections = [
     body: [
       'Account and identity data, such as your email address and authentication identifiers, when you sign in through the supported login flow.',
       'Workspace data that you create in the app, including tasks, nested task relationships, workflow states, due dates, and related planning metadata.',
-      'Device or usage data that may be collected if you opt into analytics or when limited operational telemetry is needed to secure and operate the service.',
+      'Device and usage data collected through Google Analytics and Microsoft Clarity, such as pages visited, product actions (for example creating or completing a task), browser and device type, and approximate location. Task titles and descriptions are never sent to analytics. You can turn product analytics off at any time from the settings page.',
+      'Limited operational telemetry needed to secure and operate the service.',
     ],
   },
   {
@@ -23,13 +24,13 @@ const sections = [
     body: [
       'To provide the core TaskTrasker service, authenticate users, store workspace content, sync task data, prevent abuse, and maintain service reliability.',
       'To communicate important product, privacy, and security updates, especially when users enable product updates or when notices are legally or operationally required.',
-      'To analyze and improve the product only where permitted by the user privacy controls or where strictly necessary for security and service delivery.',
+      'To analyze and improve the product through product analytics, which are on by default and can be turned off from the privacy controls on the settings page.',
     ],
   },
   {
     title: '4. Legal bases and user choices',
     body: [
-      'Where applicable, TaskTrasker relies on performance of a contract to provide the service, legitimate interests to secure and improve the product, and consent for optional analytics or communications where required by law.',
+      'Where applicable, TaskTrasker relies on performance of a contract to provide the service, legitimate interests to secure and improve the product (including product analytics, which users can opt out of), and consent for communications where required by law.',
       'Users can manage available privacy settings from the settings page, including optional analytics and future visibility defaults, and can request deletion of their TaskTrasker workspace data from the same area.',
     ],
   },

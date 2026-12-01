@@ -6,18 +6,43 @@
 // - Keep parameter names snake_case and register the ones you want to report on
 //   as custom dimensions in GA4 (Admin > Custom definitions).
 
+import { appVersion } from './app-version'
+
 type GtagArgs = [command: string, ...rest: unknown[]]
 
 declare global {
   interface Window {
     dataLayer?: unknown[]
     gtag?: (...args: GtagArgs) => void
+    [gaDisableKey: `ga-disable-${string}`]: boolean | undefined
   }
 }
 
 export type AnalyticsParams = Record<string, string | number | boolean | null | undefined>
 
 let configuredMeasurementId: string | null = null
+
+// Written by the "Product analytics" toggle in Settings (privacy-settings-panel.tsx).
+export const PRIVACY_STORAGE_KEY = 'tasktrasker-privacy-settings'
+
+/** Analytics are on unless the user turned them off in Settings. */
+export function isAnalyticsEnabled(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const raw = window.localStorage.getItem(PRIVACY_STORAGE_KEY)
+    if (!raw) return true
+    return (JSON.parse(raw) as { analyticsEnabled?: boolean }).analyticsEnabled !== false
+  } catch {
+    return true
+  }
+}
+
+/** Applies the user's choice immediately (gtag.js checks this flag before every hit). */
+export function setAnalyticsEnabled(enabled: boolean) {
+  const measurementId = configuredMeasurementId ?? envMeasurementId
+  if (typeof window === 'undefined' || !measurementId) return
+  window[`ga-disable-${measurementId}`] = !enabled
+}
 
 /**
  * Creates the dataLayer/gtag queue and sends the config command exactly once.
@@ -28,6 +53,9 @@ export function initAnalytics(measurementId: string, config: AnalyticsParams = {
   if (typeof window === 'undefined' || configuredMeasurementId === measurementId) {
     return
   }
+
+  // Must be set before the config command so an opted-out visitor never sends a hit.
+  window[`ga-disable-${measurementId}`] = !isAnalyticsEnabled()
 
   window.dataLayer = window.dataLayer || []
   if (typeof window.gtag !== 'function') {
@@ -43,8 +71,21 @@ export function initAnalytics(measurementId: string, config: AnalyticsParams = {
   configuredMeasurementId = measurementId
 }
 
+const envMeasurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() || null
+
 export function isAnalyticsReady() {
-  return typeof window !== 'undefined' && configuredMeasurementId !== null && typeof window.gtag === 'function'
+  // Child components' mount effects can run before GoogleAnalyticsPageTracker's, so set up
+  // the queue on demand instead of dropping early events such as workspace_loaded.
+  if (typeof window !== 'undefined' && configuredMeasurementId === null && envMeasurementId) {
+    initAnalytics(envMeasurementId, { app_version: appVersion })
+  }
+
+  return (
+    typeof window !== 'undefined' &&
+    configuredMeasurementId !== null &&
+    typeof window.gtag === 'function' &&
+    isAnalyticsEnabled()
+  )
 }
 
 export function trackEvent(name: string, params: AnalyticsParams = {}) {
